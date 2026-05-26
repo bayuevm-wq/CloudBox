@@ -1,0 +1,16 @@
+fastapi
+uvicorn
+sqlalchemy
+pydantic
+pydantic-settings
+python-jose[cryptography]
+passlib[bcrypt]
+bcrypt
+cryptography
+websockets
+requests
+watchdog
+pytest
+httpx
+psycopg2-binary
+python-multipart

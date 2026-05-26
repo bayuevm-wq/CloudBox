@@ -1,0 +1,85 @@
+version: "3.8"
+
+services:
+  db:
+    image: postgres:15-alpine
+    container_name: db
+    restart: always
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: dropbox
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d dropbox"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  metadata-server:
+    build:
+      context: .
+      dockerfile: metadata_server/Dockerfile
+    container_name: metadata-server
+    restart: always
+    environment:
+      - DATABASE_URL=postgresql://postgres:postgres@db:5432/dropbox
+      - SECRET_KEY=super-secret-coordinator-key-change-in-production
+      - SHARED_NODE_SECRET=shared-secret-between-meta-and-storage
+    ports:
+      - "8000:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+    volumes:
+      - ./metadata_server:/workspace/metadata_server
+
+  storage-node-1:
+    build:
+      context: .
+      dockerfile: storage_node/Dockerfile
+    container_name: storage-node-1
+    restart: always
+    environment:
+      - NODE_NAME=storage-node-1
+      - NODE_URL=http://localhost:8001
+      - COORDINATOR_URL=http://metadata-server:8000/api/v1
+      - SHARED_NODE_SECRET=shared-secret-between-meta-and-storage
+      - ENCRYPTION_PASSWORD=first-node-secure-password
+      - STORAGE_DIR=/workspace/data/chunks
+    ports:
+      - "8001:8001"
+    depends_on:
+      - metadata-server
+    volumes:
+      - storage_data_1:/workspace/data/chunks
+      - ./storage_node:/workspace/storage_node
+
+  storage-node-2:
+    build:
+      context: .
+      dockerfile: storage_node/Dockerfile
+    container_name: storage-node-2
+    restart: always
+    environment:
+      - NODE_NAME=storage-node-2
+      - NODE_URL=http://localhost:8002
+      - COORDINATOR_URL=http://metadata-server:8000/api/v1
+      - SHARED_NODE_SECRET=shared-secret-between-meta-and-storage
+      - ENCRYPTION_PASSWORD=second-node-secure-password
+      - STORAGE_DIR=/workspace/data/chunks
+    ports:
+      - "8002:8002"
+    depends_on:
+      - metadata-server
+    volumes:
+      - storage_data_2:/workspace/data/chunks
+      - ./storage_node:/workspace/storage_node
+
+volumes:
+  postgres_data:
+  storage_data_1:
+  storage_data_2:
